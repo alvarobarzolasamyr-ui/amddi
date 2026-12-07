@@ -4,29 +4,10 @@
   flex-direction: column;
 }
 
-.clickable { cursor: pointer; }
 .text-white { color: #ffffff !important; }
 .text-slate-300 { color: #cbd5e1 !important; }
 
-/* NAVBAR PÚBLICA */
-.topbar {
-  background: #ffffff;
-  border-bottom: 1px solid #e2e8f0;
-  position: sticky;
-  top: 0;
-  z-index: 20;
-}
-
-.topbar-inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 0.85rem 1.5rem;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
-}
-
+/* MARCA AMDDI */
 .brand-logo {
   display: flex;
   align-items: center;
@@ -50,27 +31,6 @@
   font-size: 0.68rem;
   color: #64748b;
   font-weight: 600;
-}
-
-.nav-menu {
-  display: flex;
-  align-items: center;
-  gap: 1.25rem;
-}
-
-.nav-item {
-  background: none;
-  border: none;
-  color: #334155;
-  text-decoration: none;
-  font-size: 0.92rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.nav-item:hover,
-.nav-item.active {
-  color: #00b87c;
 }
 
 /* BOTONES */
@@ -138,108 +98,7 @@
   font-size: 0.96rem;
 }
 
-/* HERO PÚBLICO */
-.hero-banner {
-  background: linear-gradient(125deg, #1f2937 0%, #2d3748 55%, #164e3f 100%);
-  color: #ffffff;
-  padding: 3.5rem 1.5rem 4rem;
-}
-
-.hero-inner {
-  max-width: 1200px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: 1.15fr 0.95fr;
-  gap: 3rem;
-  align-items: center;
-}
-
-.hero-badge {
-  display: inline-block;
-  background: rgba(230, 190, 76, 0.18);
-  color: #f6d56f;
-  border: 1px solid rgba(230, 190, 76, 0.45);
-  padding: 0.35rem 0.85rem;
-  border-radius: 999px;
-  font-size: 0.8rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  margin-bottom: 1rem;
-}
-
-.hero-copy h1 {
-  font-size: 2.8rem;
-  line-height: 1.12;
-  margin: 0 0 0.85rem;
-  font-weight: 800;
-}
-
-.text-emerald { color: #00e096; }
-
-.hero-levels {
-  font-size: 0.94rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  color: #e2e8f0;
-  margin: 0 0 1.5rem;
-}
-
-.hero-levels span { color: #00e096; margin: 0 0.35rem; }
-
-.hero-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 2rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.hero-list li {
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  font-size: 1.02rem;
-}
-
-.hero-list li::before {
-  content: "✓";
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: #00b87c;
-  color: #ffffff;
-  font-size: 0.78rem;
-  font-weight: 800;
-}
-
-.gold-seal {
-  display: inline-flex;
-  flex-direction: column;
-  padding: 0.75rem 1.25rem;
-  border-radius: 12px;
-  background: linear-gradient(135deg, rgba(201, 154, 30, 0.25), rgba(230, 190, 76, 0.12));
-  border: 1px solid #d4a017;
-}
-
-.gold-seal strong { color: #f6d56f; font-size: 0.95rem; }
-.gold-seal span { color: #cbd5e1; font-size: 0.82rem; }
-
-/* FORMULARIOS */
-.quote-card {
-  background: #ffffff;
-  color: #1e293b;
-  padding: 2rem;
-  border-radius: 16px;
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
-}
-
-.quote-card h2 { margin: 0 0 0.35rem; font-size: 1.45rem; color: #0f172a; }
-.quote-sub { margin: 0 0 1.25rem; font-size: 0.9rem; color: #64748b; }
-
+/* FORMULARIOS Y ALERTAS */
 .stack-form {
   display: flex;
   flex-direction: column;
@@ -297,45 +156,6 @@
 .alert-ok { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
 .alert-err { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
 
-/* SERVICIOS Y FOOTER */
-.services-section { padding: 4rem 1.5rem; background: #f8fafc; }
-.section-inner { max-width: 1200px; margin: 0 auto; }
-.section-title { text-align: center; font-size: 2rem; margin: 0 0 0.5rem; color: #0f172a; }
-.section-desc { text-align: center; color: #64748b; margin: 0 0 2.5rem; }
-
-.services-grid {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 1.25rem;
-}
-
-.service-card {
-  background: #ffffff;
-  padding: 1.5rem;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-}
-
-.service-dot {
-  width: 36px;
-  height: 6px;
-  border-radius: 999px;
-  background: #00b87c;
-  margin-bottom: 1rem;
-}
-
-.service-card h3 { margin: 0 0 0.5rem; font-size: 1.05rem; color: #0f172a; }
-.service-card p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: #475569; }
-
-.footer {
-  background: #111827;
-  color: #94a3b8;
-  text-align: center;
-  padding: 1.5rem;
-  font-size: 0.85rem;
-  margin-top: auto;
-}
-
 /* LOGIN CORPORATIVO */
 .login-page {
   flex: 1;
@@ -356,22 +176,10 @@
 }
 
 .login-brand { display: flex; justify-content: center; margin-bottom: 1.25rem; }
-.login-card h2 { text-align: center; margin: 0 0 0.3rem; color: #0f172a; }
-.login-sub { text-align: center; margin: 0 0 1.5rem; color: #64748b; font-size: 0.9rem; }
+.login-card h2 { text-align: center; margin: 0 0 0.3rem; color: #0f172a; font-size: 1.35rem; }
+.login-sub { text-align: center; margin: 0 0 1.5rem; color: #64748b; font-size: 0.88rem; }
 
-.btn-back-link {
-  display: block;
-  margin: 1.25rem auto 0;
-  background: none;
-  border: none;
-  color: #475569;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-/* =========================================================
-   PANEL CRM CORPORATIVO (MISMO ESTILO AMDDI)
-   ========================================================= */
+/* LAYOUT PANEL CRM */
 .crm-layout {
   display: flex;
   min-height: 100vh;
@@ -405,7 +213,7 @@
   color: #f6d56f;
   background: rgba(230, 190, 76, 0.14);
   border: 1px solid rgba(230, 190, 76, 0.35);
-  padding: 0.2rem 0.6rem;
+  padding: 0.22rem 0.65rem;
   border-radius: 999px;
 }
 
@@ -418,7 +226,6 @@
 .side-link {
   display: flex;
   align-items: center;
-  gap: 0.7rem;
   width: 100%;
   text-align: left;
   background: transparent;
@@ -490,19 +297,6 @@
   text-overflow: ellipsis;
 }
 
-.side-action {
-  background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
-  border: none;
-  padding: 0.58rem 0.85rem;
-  border-radius: 8px;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.side-action:hover { background: rgba(255, 255, 255, 0.15); }
-
 .side-logout {
   background: rgba(220, 38, 38, 0.18);
   color: #fca5a5;
@@ -516,7 +310,7 @@
 
 .side-logout:hover { background: rgba(220, 38, 38, 0.3); color: #ffffff; }
 
-/* ÁREA PRINCIPAL DEL CRM */
+/* AREA PRINCIPAL */
 .crm-main {
   flex: 1;
   min-width: 0;
@@ -551,7 +345,7 @@
   gap: 1.5rem;
 }
 
-/* KPIs */
+/* KPIS */
 .kpi-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -579,7 +373,7 @@
 .kpi-gold { border-top-color: #d4a017; }
 .kpi-teal { border-top-color: #0f766e; }
 
-/* DASHBOARD GRIDS */
+/* DASHBOARD */
 .dashboard-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -645,7 +439,7 @@
 
 .recent-item:hover { background: #f8fafc; }
 .recent-right { display: flex; align-items: center; gap: 0.75rem; }
-.small-date { font-size: 0.8rem; color: #94a3b8; }
+.small-date { font-size: 0.78rem; color: #94a3b8; }
 
 .pill {
   padding: 0.25rem 0.65rem;
@@ -827,7 +621,6 @@
 .nowrap { white-space: nowrap; }
 .cell-main { font-weight: 600; color: #0f172a; }
 .cell-sub { font-size: 0.81rem; color: #64748b; margin-top: 0.15rem; display: flex; align-items: center; gap: 0.45rem; }
-.note-preview { max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #475569; }
 
 .wa-pill {
   background: #dcfce7;
@@ -852,6 +645,74 @@
 .st-contactado { background: #fef3c7; color: #b45309; }
 .st-cotizado { background: #ede9fe; color: #6d28d9; }
 .st-cerrado { background: #dcfce7; color: #15803d; }
+
+/* SEGURIDAD, AUDITORIA Y ROLES */
+.audit-box {
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-left: 3px solid #00b87c;
+  border-radius: 8px;
+  padding: 0.7rem 0.85rem;
+  margin-bottom: 1.1rem;
+  font-size: 0.8rem;
+  color: #475569;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.security-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.security-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  color: #334155;
+}
+
+.status-ok {
+  color: #047857;
+  background: #dcfce7;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+}
+
+.role-badge-admin {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.role-badge-asesor {
+  background: #dbeafe;
+  color: #1d4ed8;
+}
+
+.btn-restore {
+  background: #ecfdf5;
+  color: #047857;
+  border: 1px solid #a7f3d0;
+  padding: 0.36rem 0.75rem;
+  border-radius: 6px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-restore:hover {
+  background: #d1fae5;
+}
 
 /* FICHA LATERAL (DRAWER) */
 .drawer-overlay {
@@ -881,17 +742,6 @@
 }
 
 .drawer-head h2 { margin: 0.4rem 0 0; font-size: 1.35rem; color: #0f172a; }
-
-.btn-close-x {
-  background: #f1f5f9;
-  border: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  cursor: pointer;
-  font-weight: 700;
-  color: #475569;
-}
 
 .btn-wa-full {
   display: block;
@@ -966,9 +816,7 @@
   .crm-sidebar { width: 100%; padding: 1rem; }
   .sidebar-nav { flex-direction: row; overflow-x: auto; }
   .sidebar-footer { display: none; }
-  .hero-inner,
-  .dashboard-grid,
-  .services-grid { grid-template-columns: 1fr; }
+  .dashboard-grid { grid-template-columns: 1fr; }
 }
 
 @media (max-width: 600px) {
@@ -976,71 +824,4 @@
   .kpi-grid,
   .form-row-2 { grid-template-columns: 1fr; }
   .crm-toolbar select { width: 100%; }
-}
-/* BLOQUES DE SEGURIDAD, AUDITORIA Y ROLES */
-.audit-box {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-left: 3px solid #00b87c;
-  border-radius: 8px;
-  padding: 0.7rem 0.85rem;
-  margin-bottom: 1.1rem;
-  font-size: 0.8rem;
-  color: #475569;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.security-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.65rem;
-}
-
-.security-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.65rem 0.85rem;
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  font-size: 0.88rem;
-  color: #334155;
-}
-
-.status-ok {
-  color: #047857;
-  background: #dcfce7;
-  padding: 0.2rem 0.6rem;
-  border-radius: 999px;
-  font-size: 0.74rem;
-  letter-spacing: 0.04em;
-}
-
-.role-badge-admin {
-  background: #fef3c7;
-  color: #92400e;
-}
-
-.role-badge-asesor {
-  background: #dbeafe;
-  color: #1d4ed8;
-}
-
-.btn-restore {
-  background: #ecfdf5;
-  color: #047857;
-  border: 1px solid #a7f3d0;
-  padding: 0.36rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.btn-restore:hover {
-  background: #d1fae5;
 }

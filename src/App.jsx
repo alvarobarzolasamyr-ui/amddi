@@ -12,7 +12,7 @@ const SERVICIOS = [
   "Asesoría y Estadística",
 ];
 
-// Tiempo maximo de inactividad antes de cerrar sesion automaticamente (15 min)
+// Cierre automatico tras 15 minutos de inactividad
 const TIEMPO_INACTIVIDAD_MS = 15 * 60 * 1000;
 
 function LogoAmddi({ claro = false }) {
@@ -45,11 +45,11 @@ function LogoAmddi({ claro = false }) {
 
 function enlaceWhatsApp(cliente) {
   if (!cliente?.telefono) return null;
-  const limpio = cliente.telefono.replace(/\D/g, "");
+  const limpio = String(cliente.telefono).replace(/\D/g, "");
   if (!limpio) return null;
   const conCodigo = limpio.length === 9 ? `51${limpio}` : limpio;
   const texto = encodeURIComponent(
-    `Hola ${cliente.nombre}, te saludamos del equipo de AMDDI S.A.C. respecto a tu consulta sobre ${cliente.servicio || "asesoría académica"}.`
+    `Hola ${cliente.nombre || ""}, te saludamos del equipo de AMDDI S.A.C. respecto a tu consulta sobre ${cliente.servicio || "asesoría académica"}.`
   );
   return `https://wa.me/${conCodigo}?text=${texto}`;
 }
@@ -70,8 +70,9 @@ export default function App() {
   const [session, setSession] = useState(null);
   const [verificandoSesion, setVerificandoSesion] = useState(true);
 
-  // Perfil y seguridad (roles)
+  // Perfil y control de roles
   const [perfil, setPerfil] = useState(null);
+  const [cargandoPerfil, setCargandoPerfil] = useState(false);
   const [usuariosSistema, setUsuariosSistema] = useState([]);
   const [avisoSesionExpirada, setAvisoSesionExpirada] = useState("");
   const timerInactividadRef = useRef(null);
@@ -84,7 +85,7 @@ export default function App() {
   const [cargandoLogin, setCargandoLogin] = useState(false);
   const [errorLogin, setErrorLogin] = useState("");
 
-  // CRM
+  // Datos del CRM
   const [clientes, setClientes] = useState([]);
   const [cargandoCrm, setCargandoCrm] = useState(false);
   const [filtroEstado, setFiltroEstado] = useState("Todos");
@@ -126,7 +127,6 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
-  // Cargar perfil, usuarios (si es admin) y clientes al iniciar sesion
   useEffect(() => {
     if (session?.user) {
       cargarPerfilYDatos(session.user);
@@ -134,11 +134,12 @@ export default function App() {
       setPerfil(null);
       setUsuariosSistema([]);
       setClientes([]);
+      setClienteActivo(null);
       setSeccionCrm("dashboard");
     }
   }, [session]);
 
-  // Cierre de sesion automatico por inactividad (15 minutos)
+  // Cierre de sesion automatico por inactividad
   useEffect(() => {
     if (!session) return;
 
@@ -165,6 +166,7 @@ export default function App() {
   }, [session]);
 
   async function cargarPerfilYDatos(user) {
+    setCargandoPerfil(true);
     const { data: miPerfil } = await supabase
       .from("perfiles")
       .select("*")
@@ -183,13 +185,18 @@ export default function App() {
       const { data: listaPerfiles } = await supabase
         .from("perfiles")
         .select("*")
-        .order("rol", { ascending: true });
+        .order("rol", { ascending: true })
+        .order("email", { ascending: true });
       if (listaPerfiles) setUsuariosSistema(listaPerfiles);
     } else {
       setUsuariosSistema([perfilActual]);
+      if (seccionCrm === "seguridad") {
+        setSeccionCrm("dashboard");
+      }
     }
 
     await cargarClientes();
+    setCargandoPerfil(false);
   }
 
   async function cargarClientes() {
@@ -330,7 +337,7 @@ export default function App() {
     ]);
 
     if (error) {
-      setErrorModal("No se pudo registrar el prospecto. Verifica permisos RLS en Supabase.");
+      setErrorModal("No se pudo registrar el prospecto. Verifica políticas RLS en Supabase.");
       return;
     }
 
@@ -368,12 +375,11 @@ export default function App() {
     }
   }
 
-  // Borrado logico (solo Administrador): desactiva el registro en lugar de borrarlo de la BD
   async function archivarCliente(id) {
     if (!esAdmin || !session) return;
     if (
       !window.confirm(
-        "Este prospecto se moverá a la papelera de archivados (borrado lógico) y podrá restaurarse luego. ¿Deseas continuar?"
+        "Este prospecto pasará a la papelera de archivados (borrado lógico) y podrá restaurarse luego. ¿Continuar?"
       )
     ) {
       return;
@@ -442,12 +448,12 @@ export default function App() {
     ];
     const filas = clientesFiltrados.map((c) => [
       new Date(c.created_at).toLocaleDateString("es-PE"),
-      c.nombre,
+      c.nombre || "",
       c.empresa || "",
-      c.email,
+      c.email || "",
       c.telefono || "",
       c.servicio || "",
-      c.estado,
+      c.estado || "Nuevo",
       nombreAsesor(c.asesor_id),
       c.actualizado_por || c.creado_por || "",
       c.notas || "",
@@ -470,30 +476,32 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
-  // Separar prospectos activos de archivados (borrado logico)
+  // Separar activos de archivados
   const clientesActivos = clientes.filter((c) => c.activo !== false);
   const clientesArchivados = clientes.filter((c) => c.activo === false);
 
   const totalClientes = clientesActivos.length;
-  const conteoEstado = (est) => clientesActivos.filter((c) => c.estado === est).length;
+  const conteoEstado = (est) =>
+    clientesActivos.filter((c) => (c.estado || "Nuevo") === est).length;
   const tasaCierre =
     totalClientes > 0
       ? Math.round((conteoEstado("Cerrado") / totalClientes) * 100)
       : 0;
 
   const clientesFiltrados = clientesActivos.filter((c) => {
-    const okEstado = filtroEstado === "Todos" || c.estado === filtroEstado;
+    const estadoCliente = c.estado || "Nuevo";
+    const okEstado = filtroEstado === "Todos" || estadoCliente === filtroEstado;
     const okServicio = filtroServicio === "Todos" || c.servicio === filtroServicio;
     const q = busqueda.toLowerCase();
     const okTexto =
-      c.nombre.toLowerCase().includes(q) ||
+      (c.nombre || "").toLowerCase().includes(q) ||
       (c.empresa || "").toLowerCase().includes(q) ||
-      c.email.toLowerCase().includes(q) ||
+      (c.email || "").toLowerCase().includes(q) ||
       (c.telefono || "").toLowerCase().includes(q);
     return okEstado && okServicio && okTexto;
   });
 
-  if (verificandoSesion) {
+  if (verificandoSesion || (session && cargandoPerfil && !perfil)) {
     return (
       <div className="app-shell">
         <main className="login-page">
@@ -501,7 +509,7 @@ export default function App() {
             <div className="login-brand">
               <LogoAmddi />
             </div>
-            <p className="login-sub">Verificando sesión segura...</p>
+            <p className="login-sub">Verificando credenciales y permisos de acceso...</p>
           </div>
         </main>
       </div>
@@ -509,7 +517,7 @@ export default function App() {
   }
 
   // =========================================================================
-  // ACCESO CORPORATIVO
+  // PANTALLA DE INICIO DE SESION CORPORATIVO
   // =========================================================================
   if (!session) {
     return (
@@ -568,7 +576,7 @@ export default function App() {
   }
 
   // =========================================================================
-  // PANEL CRM CORPORATIVO CON SEGURIDAD INTEGRADA
+  // PANEL CRM CORPORATIVO
   // =========================================================================
   return (
     <div className="crm-layout">
@@ -666,7 +674,7 @@ export default function App() {
         </header>
 
         <div className="crm-body">
-          {/* SUB-VISTA A: DASHBOARD EJECUTIVO */}
+          {/* SUB-VISTA A: RESUMEN EJECUTIVO */}
           {seccionCrm === "dashboard" && (
             <>
               <div className="kpi-grid">
@@ -764,28 +772,31 @@ export default function App() {
                   <p className="muted">No hay prospectos activos asignados a tu cuenta.</p>
                 ) : (
                   <div className="recent-list">
-                    {clientesActivos.slice(0, 5).map((c) => (
-                      <div
-                        key={c.id}
-                        className="recent-item"
-                        onClick={() => abrirFicha(c)}
-                      >
-                        <div>
-                          <div className="cell-main">{c.nombre}</div>
-                          <div className="cell-sub">
-                            {c.servicio || "Consulta"} - {c.empresa || "Sin especificar"}
+                    {clientesActivos.slice(0, 5).map((c) => {
+                      const est = c.estado || "Nuevo";
+                      return (
+                        <div
+                          key={c.id}
+                          className="recent-item"
+                          onClick={() => abrirFicha(c)}
+                        >
+                          <div>
+                            <div className="cell-main">{c.nombre}</div>
+                            <div className="cell-sub">
+                              {c.servicio || "Consulta"} - {c.empresa || "Sin especificar"}
+                            </div>
+                          </div>
+                          <div className="recent-right">
+                            <span className={`pill st-${est.toLowerCase()}`}>
+                              {est}
+                            </span>
+                            <span className="nowrap small-date">
+                              {new Date(c.created_at).toLocaleDateString("es-PE")}
+                            </span>
                           </div>
                         </div>
-                        <div className="recent-right">
-                          <span className={`pill st-${c.estado.toLowerCase()}`}>
-                            {c.estado}
-                          </span>
-                          <span className="nowrap small-date">
-                            {new Date(c.created_at).toLocaleDateString("es-PE")}
-                          </span>
-                        </div>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </section>
@@ -796,7 +807,9 @@ export default function App() {
           {seccionCrm === "kanban" && (
             <div className="kanban-board">
               {ESTADOS.map((est, idxCol) => {
-                const tarjetas = clientesActivos.filter((c) => c.estado === est);
+                const tarjetas = clientesActivos.filter(
+                  (c) => (c.estado || "Nuevo") === est
+                );
                 return (
                   <div key={est} className="kanban-col">
                     <div className={`kanban-col-head head-${est.toLowerCase()}`}>
@@ -926,6 +939,7 @@ export default function App() {
                     <tbody>
                       {clientesFiltrados.map((c) => {
                         const waUrl = enlaceWhatsApp(c);
+                        const est = c.estado || "Nuevo";
                         return (
                           <tr key={c.id}>
                             <td className="nowrap">
@@ -959,13 +973,13 @@ export default function App() {
                             )}
                             <td>
                               <select
-                                className={`status-select st-${c.estado.toLowerCase()}`}
-                                value={c.estado}
+                                className={`status-select st-${est.toLowerCase()}`}
+                                value={est}
                                 onChange={(e) => cambiarEstado(c.id, e.target.value)}
                               >
-                                {ESTADOS.map((est) => (
-                                  <option key={est} value={est}>
-                                    {est}
+                                {ESTADOS.map((opt) => (
+                                  <option key={opt} value={opt}>
+                                    {opt}
                                   </option>
                                 ))}
                               </select>
@@ -996,7 +1010,7 @@ export default function App() {
             </>
           )}
 
-          {/* SUB-VISTA D: SEGURIDAD, ROLES Y PAPELERA DE ARCHIVADOS (SOLO ADMIN) */}
+          {/* SUB-VISTA D: SEGURIDAD, ROLES Y PAPELERA (SOLO ADMINISTRADOR) */}
           {seccionCrm === "seguridad" && esAdmin && (
             <>
               <div className="dashboard-grid">
