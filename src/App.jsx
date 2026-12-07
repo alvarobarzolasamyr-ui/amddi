@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabaseClient";
 import "./App.css";
 
@@ -11,6 +11,9 @@ const SERVICIOS = [
   "Proyecto Empresarial",
   "Asesoría y Estadística",
 ];
+
+// Tiempo maximo de inactividad antes de cerrar sesion automaticamente (15 min)
+const TIEMPO_INACTIVIDAD_MS = 15 * 60 * 1000;
 
 function LogoAmddi({ claro = false }) {
   return (
@@ -51,10 +54,29 @@ function enlaceWhatsApp(cliente) {
   return `https://wa.me/${conCodigo}?text=${texto}`;
 }
 
+function formatearFechaHora(fechaIso) {
+  if (!fechaIso) return "Sin registro";
+  return new Date(fechaIso).toLocaleString("es-PE", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export default function App() {
-  const [seccionCrm, setSeccionCrm] = useState("dashboard"); // "dashboard" | "kanban" | "directorio"
+  const [seccionCrm, setSeccionCrm] = useState("dashboard"); // "dashboard" | "kanban" | "directorio" | "seguridad"
   const [session, setSession] = useState(null);
   const [verificandoSesion, setVerificandoSesion] = useState(true);
+
+  // Perfil y seguridad (roles)
+  const [perfil, setPerfil] = useState(null);
+  const [usuariosSistema, setUsuariosSistema] = useState([]);
+  const [avisoSesionExpirada, setAvisoSesionExpirada] = useState("");
+  const timerInactividadRef = useRef(null);
+
+  const esAdmin = perfil?.rol === "admin";
 
   // Login
   const [emailLogin, setEmailLogin] = useState("");
@@ -84,6 +106,7 @@ export default function App() {
     email: "",
     telefono: "",
     servicio: SERVICIOS[0],
+    asesor_id: "",
     notas: "",
   });
 
@@ -103,11 +126,71 @@ export default function App() {
     return () => subscription.unsubscribe();
   }, []);
 
+  // Cargar perfil, usuarios (si es admin) y clientes al iniciar sesion
   useEffect(() => {
-    if (session) {
-      cargarClientes();
+    if (session?.user) {
+      cargarPerfilYDatos(session.user);
+    } else {
+      setPerfil(null);
+      setUsuariosSistema([]);
+      setClientes([]);
+      setSeccionCrm("dashboard");
     }
   }, [session]);
+
+  // Cierre de sesion automatico por inactividad (15 minutos)
+  useEffect(() => {
+    if (!session) return;
+
+    const reiniciarTemporizador = () => {
+      if (timerInactividadRef.current) {
+        clearTimeout(timerInactividadRef.current);
+      }
+      timerInactividadRef.current = setTimeout(async () => {
+        await supabase.auth.signOut();
+        setAvisoSesionExpirada(
+          "Tu sesión se cerró automáticamente tras 15 minutos de inactividad por seguridad."
+        );
+      }, TIEMPO_INACTIVIDAD_MS);
+    };
+
+    const eventos = ["mousemove", "keydown", "click", "scroll"];
+    eventos.forEach((ev) => window.addEventListener(ev, reiniciarTemporizador));
+    reiniciarTemporizador();
+
+    return () => {
+      if (timerInactividadRef.current) clearTimeout(timerInactividadRef.current);
+      eventos.forEach((ev) => window.removeEventListener(ev, reiniciarTemporizador));
+    };
+  }, [session]);
+
+  async function cargarPerfilYDatos(user) {
+    const { data: miPerfil } = await supabase
+      .from("perfiles")
+      .select("*")
+      .eq("id", user.id)
+      .single();
+
+    const perfilActual = miPerfil || {
+      id: user.id,
+      email: user.email,
+      nombre: user.email?.split("@")[0] || "Usuario",
+      rol: "asesor",
+    };
+    setPerfil(perfilActual);
+
+    if (perfilActual.rol === "admin") {
+      const { data: listaPerfiles } = await supabase
+        .from("perfiles")
+        .select("*")
+        .order("rol", { ascending: true });
+      if (listaPerfiles) setUsuariosSistema(listaPerfiles);
+    } else {
+      setUsuariosSistema([perfilActual]);
+    }
+
+    await cargarClientes();
+  }
 
   async function cargarClientes() {
     setCargandoCrm(true);
@@ -125,6 +208,7 @@ export default function App() {
   async function iniciarSesion(e) {
     e.preventDefault();
     setErrorLogin("");
+    setAvisoSesionExpirada("");
     setCargandoLogin(true);
 
     try {
@@ -156,6 +240,13 @@ export default function App() {
     await supabase.auth.signOut();
     setClientes([]);
     setClienteActivo(null);
+    setPerfil(null);
+  }
+
+  function nombreAsesor(asesorId) {
+    if (!asesorId) return "Sin asignar";
+    const encontrado = usuariosSistema.find((u) => u.id === asesorId);
+    return encontrado ? encontrado.email : "Asesor asignado";
   }
 
   function abrirFicha(cliente) {
@@ -167,6 +258,7 @@ export default function App() {
       telefono: cliente.telefono || "",
       servicio: cliente.servicio || SERVICIOS[0],
       estado: cliente.estado || "Nuevo",
+      asesor_id: cliente.asesor_id || "",
       notas: cliente.notas || "",
     });
     setAvisoDrawer("");
@@ -174,7 +266,7 @@ export default function App() {
 
   async function guardarFicha(e) {
     e.preventDefault();
-    if (!clienteActivo || !editForm) return;
+    if (!clienteActivo || !editForm || !session) return;
     setGuardandoEdicion(true);
     setAvisoDrawer("");
 
@@ -186,7 +278,13 @@ export default function App() {
       servicio: editForm.servicio,
       estado: editForm.estado,
       notas: editForm.notas.trim(),
+      actualizado_por: session.user.email,
+      updated_at: new Date().toISOString(),
     };
+
+    if (esAdmin) {
+      payload.asesor_id = editForm.asesor_id || null;
+    }
 
     const { error } = await supabase
       .from("clientes")
@@ -199,16 +297,22 @@ export default function App() {
         prev.map((c) => (c.id === clienteActivo.id ? actualizado : c))
       );
       setClienteActivo(actualizado);
-      setAvisoDrawer("Cambios guardados correctamente.");
+      setAvisoDrawer("Cambios guardados y registrados en auditoría.");
     } else {
-      setAvisoDrawer("No se pudieron guardar los cambios.");
+      setAvisoDrawer("No tienes permisos o ocurrió un error al guardar.");
     }
     setGuardandoEdicion(false);
   }
 
   async function agregarClienteManual(e) {
     e.preventDefault();
+    if (!session) return;
     setErrorModal("");
+
+    const asesorAsignado = esAdmin
+      ? nuevoCliente.asesor_id || session.user.id
+      : session.user.id;
+
     const { error } = await supabase.from("clientes").insert([
       {
         nombre: nuevoCliente.nombre.trim(),
@@ -218,11 +322,15 @@ export default function App() {
         servicio: nuevoCliente.servicio,
         notas: nuevoCliente.notas.trim(),
         estado: "Nuevo",
+        activo: true,
+        asesor_id: asesorAsignado,
+        creado_por: session.user.email,
+        actualizado_por: session.user.email,
       },
     ]);
 
     if (error) {
-      setErrorModal("No se pudo registrar el prospecto. Verifica permisos en Supabase.");
+      setErrorModal("No se pudo registrar el prospecto. Verifica permisos RLS en Supabase.");
       return;
     }
 
@@ -233,48 +341,103 @@ export default function App() {
       email: "",
       telefono: "",
       servicio: SERVICIOS[0],
+      asesor_id: "",
       notas: "",
     });
     cargarClientes();
   }
 
   async function cambiarEstado(id, nuevoEstado) {
-    const { error } = await supabase
-      .from("clientes")
-      .update({ estado: nuevoEstado })
-      .eq("id", id);
+    if (!session) return;
+    const payload = {
+      estado: nuevoEstado,
+      actualizado_por: session.user.email,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from("clientes").update(payload).eq("id", id);
 
     if (!error) {
       setClientes((prev) =>
-        prev.map((c) => (c.id === id ? { ...c, estado: nuevoEstado } : c))
+        prev.map((c) => (c.id === id ? { ...c, ...payload } : c))
       );
       if (clienteActivo?.id === id) {
-        setClienteActivo((prev) => ({ ...prev, estado: nuevoEstado }));
+        setClienteActivo((prev) => ({ ...prev, ...payload }));
         setEditForm((prev) => ({ ...prev, estado: nuevoEstado }));
       }
     }
   }
 
-  async function eliminarCliente(id) {
-    if (!window.confirm("¿Seguro que deseas eliminar este prospecto del CRM?")) return;
-    const { error } = await supabase.from("clientes").delete().eq("id", id);
+  // Borrado logico (solo Administrador): desactiva el registro en lugar de borrarlo de la BD
+  async function archivarCliente(id) {
+    if (!esAdmin || !session) return;
+    if (
+      !window.confirm(
+        "Este prospecto se moverá a la papelera de archivados (borrado lógico) y podrá restaurarse luego. ¿Deseas continuar?"
+      )
+    ) {
+      return;
+    }
+
+    const payload = {
+      activo: false,
+      actualizado_por: session.user.email,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from("clientes").update(payload).eq("id", id);
     if (!error) {
-      setClientes((prev) => prev.filter((c) => c.id !== id));
+      setClientes((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, ...payload } : c))
+      );
       if (clienteActivo?.id === id) {
         setClienteActivo(null);
       }
     }
   }
 
+  async function restaurarCliente(id) {
+    if (!esAdmin || !session) return;
+    const payload = {
+      activo: true,
+      actualizado_por: session.user.email,
+      updated_at: new Date().toISOString(),
+    };
+
+    const { error } = await supabase.from("clientes").update(payload).eq("id", id);
+    if (!error) {
+      setClientes((prev) =>
+        prev.map((c) => (c.id === id ? { ...c, ...payload } : c))
+      );
+    }
+  }
+
+  async function cambiarRolUsuario(userId, nuevoRol) {
+    if (!esAdmin || userId === session?.user?.id) return;
+    const { error } = await supabase
+      .from("perfiles")
+      .update({ rol: nuevoRol })
+      .eq("id", userId);
+
+    if (!error) {
+      setUsuariosSistema((prev) =>
+        prev.map((u) => (u.id === userId ? { ...u, rol: nuevoRol } : u))
+      );
+    }
+  }
+
   function exportarCSV() {
+    if (!esAdmin) return;
     const encabezados = [
-      "Fecha",
+      "Fecha Registro",
       "Nombre",
       "Universidad / Empresa",
       "Correo",
       "Teléfono",
       "Servicio",
       "Estado",
+      "Asesor Asignado",
+      "Última Modificación Por",
       "Notas",
     ];
     const filas = clientesFiltrados.map((c) => [
@@ -285,6 +448,8 @@ export default function App() {
       c.telefono || "",
       c.servicio || "",
       c.estado,
+      nombreAsesor(c.asesor_id),
+      c.actualizado_por || c.creado_por || "",
       c.notas || "",
     ]);
 
@@ -305,15 +470,18 @@ export default function App() {
     URL.revokeObjectURL(url);
   }
 
-  // Métricas y filtros
-  const totalClientes = clientes.length;
-  const conteoEstado = (est) => clientes.filter((c) => c.estado === est).length;
+  // Separar prospectos activos de archivados (borrado logico)
+  const clientesActivos = clientes.filter((c) => c.activo !== false);
+  const clientesArchivados = clientes.filter((c) => c.activo === false);
+
+  const totalClientes = clientesActivos.length;
+  const conteoEstado = (est) => clientesActivos.filter((c) => c.estado === est).length;
   const tasaCierre =
     totalClientes > 0
       ? Math.round((conteoEstado("Cerrado") / totalClientes) * 100)
       : 0;
 
-  const clientesFiltrados = clientes.filter((c) => {
+  const clientesFiltrados = clientesActivos.filter((c) => {
     const okEstado = filtroEstado === "Todos" || c.estado === filtroEstado;
     const okServicio = filtroServicio === "Todos" || c.servicio === filtroServicio;
     const q = busqueda.toLowerCase();
@@ -333,7 +501,7 @@ export default function App() {
             <div className="login-brand">
               <LogoAmddi />
             </div>
-            <p className="login-sub">Cargando sistema CRM Corporativo...</p>
+            <p className="login-sub">Verificando sesión segura...</p>
           </div>
         </main>
       </div>
@@ -341,7 +509,7 @@ export default function App() {
   }
 
   // =========================================================================
-  // ACCESO CORPORATIVO (PANTALLA INICIAL DEL CRM)
+  // ACCESO CORPORATIVO
   // =========================================================================
   if (!session) {
     return (
@@ -353,8 +521,14 @@ export default function App() {
             </div>
             <h2>CRM Corporativo AMDDI S.A.C.</h2>
             <p className="login-sub">
-              Sistema interno de gestión comercial y seguimiento de clientes.
+              Sistema interno con acceso autenticado y control por roles.
             </p>
+
+            {avisoSesionExpirada && (
+              <div className="alert alert-err" style={{ marginBottom: "1rem" }}>
+                {avisoSesionExpirada}
+              </div>
+            )}
 
             <form onSubmit={iniciarSesion} className="stack-form">
               <label>
@@ -378,14 +552,14 @@ export default function App() {
                 />
               </label>
               <button type="submit" className="btn-emerald btn-full" disabled={cargandoLogin}>
-                {cargandoLogin ? "Validando acceso..." : "Ingresar al CRM"}
+                {cargandoLogin ? "Validando credenciales..." : "Ingresar al CRM"}
               </button>
             </form>
 
             {errorLogin && <div className="alert alert-err">{errorLogin}</div>}
 
             <p className="login-sub" style={{ marginTop: "1.25rem", marginBottom: 0 }}>
-              Acceso restringido a personal autorizado de AMDDI S.A.C.
+              Conexión cifrada HTTPS - Acceso exclusivo para personal autorizado.
             </p>
           </div>
         </main>
@@ -394,15 +568,16 @@ export default function App() {
   }
 
   // =========================================================================
-  // PANEL CRM CORPORATIVO (SIDEBAR + DASHBOARD + KANBAN + DIRECTORIO)
+  // PANEL CRM CORPORATIVO CON SEGURIDAD INTEGRADA
   // =========================================================================
   return (
     <div className="crm-layout">
-      {/* BARRA LATERAL CORPORATIVA AMDDI */}
       <aside className="crm-sidebar">
         <div className="sidebar-header">
           <LogoAmddi claro />
-          <span className="corp-tag">CRM Corporativo</span>
+          <span className="corp-tag">
+            {esAdmin ? "Rol: Administrador" : "Rol: Asesor Comercial"}
+          </span>
         </div>
 
         <nav className="sidebar-nav">
@@ -424,6 +599,14 @@ export default function App() {
           >
             Directorio de Clientes
           </button>
+          {esAdmin && (
+            <button
+              className={`side-link ${seccionCrm === "seguridad" ? "active" : ""}`}
+              onClick={() => setSeccionCrm("seguridad")}
+            >
+              Seguridad y Auditoría
+            </button>
+          )}
         </nav>
 
         <div className="sidebar-footer">
@@ -432,7 +615,7 @@ export default function App() {
               {session.user.email?.[0]?.toUpperCase() || "A"}
             </div>
             <div className="user-meta">
-              <strong>Administrador</strong>
+              <strong>{esAdmin ? "Administrador" : "Asesor"}</strong>
               <span>{session.user.email}</span>
             </div>
           </div>
@@ -442,7 +625,6 @@ export default function App() {
         </div>
       </aside>
 
-      {/* CONTENIDO PRINCIPAL DEL CRM */}
       <div className="crm-main">
         <header className="crm-topbar">
           <div>
@@ -450,22 +632,31 @@ export default function App() {
               {seccionCrm === "dashboard" && "Resumen Ejecutivo"}
               {seccionCrm === "kanban" && "Embudo Comercial (Kanban)"}
               {seccionCrm === "directorio" && "Directorio de Prospectos"}
+              {seccionCrm === "seguridad" && "Seguridad, Roles y Auditoría"}
             </h1>
             <p className="muted">
-              AMDDI S.A.C. - Sistema CRM de gestión comercial y seguimiento
+              {esAdmin
+                ? "Vista global corporativa - Permisos de administración y exportación habilitados"
+                : "Vista restringida por RLS - Solo visualizas tus prospectos asignados"}
             </p>
           </div>
           <div className="crm-topbar-actions">
             <button className="btn-outline" onClick={cargarClientes}>
               Actualizar
             </button>
-            <button className="btn-gold" onClick={exportarCSV}>
-              Exportar Excel
-            </button>
+            {esAdmin && (
+              <button className="btn-gold" onClick={exportarCSV}>
+                Exportar Excel
+              </button>
+            )}
             <button
               className="btn-emerald"
               onClick={() => {
                 setErrorModal("");
+                setNuevoCliente((prev) => ({
+                  ...prev,
+                  asesor_id: session.user.id,
+                }));
                 setMostrarNuevoModal(true);
               }}
             >
@@ -480,9 +671,9 @@ export default function App() {
             <>
               <div className="kpi-grid">
                 <div className="kpi-card kpi-dark">
-                  <span>Total prospectos</span>
+                  <span>{esAdmin ? "Total prospectos" : "Mis prospectos"}</span>
                   <strong>{totalClientes}</strong>
-                  <small>Base activa de la corporación</small>
+                  <small>Registros activos protegidos por RLS</small>
                 </div>
                 <div className="kpi-card kpi-emerald">
                   <span>Nuevos por atender</span>
@@ -502,7 +693,6 @@ export default function App() {
               </div>
 
               <div className="dashboard-grid">
-                {/* Distribución por etapa */}
                 <section className="panel-card">
                   <div className="panel-card-head">
                     <h3>Avance del Embudo</h3>
@@ -532,7 +722,6 @@ export default function App() {
                   </div>
                 </section>
 
-                {/* Distribución por servicio AMDDI */}
                 <section className="panel-card">
                   <div className="panel-card-head">
                     <h3>Demanda por Servicio</h3>
@@ -540,7 +729,7 @@ export default function App() {
                   </div>
                   <div className="bar-list">
                     {SERVICIOS.map((srv) => {
-                      const cant = clientes.filter((c) => c.servicio === srv).length;
+                      const cant = clientesActivos.filter((c) => c.servicio === srv).length;
                       const pct = totalClientes ? Math.round((cant / totalClientes) * 100) : 0;
                       return (
                         <div key={srv} className="bar-row">
@@ -561,7 +750,6 @@ export default function App() {
                 </section>
               </div>
 
-              {/* Últimos ingresos */}
               <section className="panel-card">
                 <div className="panel-card-head">
                   <h3>Últimos prospectos registrados</h3>
@@ -572,11 +760,11 @@ export default function App() {
                     Ver todos
                   </button>
                 </div>
-                {clientes.length === 0 ? (
-                  <p className="muted">Aún no hay prospectos registrados.</p>
+                {clientesActivos.length === 0 ? (
+                  <p className="muted">No hay prospectos activos asignados a tu cuenta.</p>
                 ) : (
                   <div className="recent-list">
-                    {clientes.slice(0, 5).map((c) => (
+                    {clientesActivos.slice(0, 5).map((c) => (
                       <div
                         key={c.id}
                         className="recent-item"
@@ -608,7 +796,7 @@ export default function App() {
           {seccionCrm === "kanban" && (
             <div className="kanban-board">
               {ESTADOS.map((est, idxCol) => {
-                const tarjetas = clientes.filter((c) => c.estado === est);
+                const tarjetas = clientesActivos.filter((c) => c.estado === est);
                 return (
                   <div key={est} className="kanban-col">
                     <div className={`kanban-col-head head-${est.toLowerCase()}`}>
@@ -646,7 +834,6 @@ export default function App() {
                               {idxCol > 0 && (
                                 <button
                                   className="btn-step"
-                                  title="Etapa anterior"
                                   onClick={() => cambiarEstado(c.id, ESTADOS[idxCol - 1])}
                                 >
                                   Anterior
@@ -665,7 +852,6 @@ export default function App() {
                               {idxCol < ESTADOS.length - 1 && (
                                 <button
                                   className="btn-step btn-step-next"
-                                  title={`Mover a ${ESTADOS[idxCol + 1]}`}
                                   onClick={() => cambiarEstado(c.id, ESTADOS[idxCol + 1])}
                                 >
                                   Avanzar
@@ -720,7 +906,7 @@ export default function App() {
                 <div className="empty-box">Cargando prospectos...</div>
               ) : clientesFiltrados.length === 0 ? (
                 <div className="empty-box">
-                  No se encontraron prospectos con esos filtros.
+                  No se encontraron prospectos activos con esos filtros.
                 </div>
               ) : (
                 <div className="table-card">
@@ -731,8 +917,9 @@ export default function App() {
                         <th>Cliente / Carrera</th>
                         <th>Contacto</th>
                         <th>Servicio</th>
+                        {esAdmin && <th>Asesor</th>}
                         <th>Estado</th>
-                        <th>Seguimiento</th>
+                        <th>Última Edición</th>
                         <th>Acción</th>
                       </tr>
                     </thead>
@@ -767,6 +954,9 @@ export default function App() {
                               </div>
                             </td>
                             <td>{c.servicio || "Sin especificar"}</td>
+                            {esAdmin && (
+                              <td className="cell-sub">{nombreAsesor(c.asesor_id)}</td>
+                            )}
                             <td>
                               <select
                                 className={`status-select st-${c.estado.toLowerCase()}`}
@@ -780,8 +970,13 @@ export default function App() {
                                 ))}
                               </select>
                             </td>
-                            <td className="note-preview">
-                              {c.notas ? c.notas : <span className="muted">Sin notas</span>}
+                            <td>
+                              <div className="cell-sub">
+                                {c.actualizado_por || c.creado_por || "Sistema"}
+                              </div>
+                              <div className="small-date">
+                                {formatearFechaHora(c.updated_at || c.created_at)}
+                              </div>
                             </td>
                             <td>
                               <button
@@ -800,10 +995,141 @@ export default function App() {
               )}
             </>
           )}
+
+          {/* SUB-VISTA D: SEGURIDAD, ROLES Y PAPELERA DE ARCHIVADOS (SOLO ADMIN) */}
+          {seccionCrm === "seguridad" && esAdmin && (
+            <>
+              <div className="dashboard-grid">
+                <section className="panel-card">
+                  <div className="panel-card-head">
+                    <h3>Controles de Seguridad Activos</h3>
+                    <span className="chip-emerald">En producción</span>
+                  </div>
+                  <div className="security-list">
+                    <div className="security-item">
+                      <span>Row Level Security (RLS) por rol en Supabase</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                    <div className="security-item">
+                      <span>Bloqueo total de accesos anónimos (rol anon)</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                    <div className="security-item">
+                      <span>Exportación Excel restringida solo a Administrador</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                    <div className="security-item">
+                      <span>Borrado lógico recuperable (sin DELETE físico)</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                    <div className="security-item">
+                      <span>Cierre de sesión por inactividad (15 minutos)</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                    <div className="security-item">
+                      <span>Auditoría de usuario y fecha por modificación</span>
+                      <strong className="status-ok">ACTIVO</strong>
+                    </div>
+                  </div>
+                </section>
+
+                <section className="panel-card">
+                  <div className="panel-card-head">
+                    <h3>Gestión de Roles del Equipo</h3>
+                    <span className="chip-gold">{usuariosSistema.length} usuarios</span>
+                  </div>
+                  <div className="table-card">
+                    <table className="crm-table" style={{ minWidth: "100%" }}>
+                      <thead>
+                        <tr>
+                          <th>Usuario Corporativo</th>
+                          <th>Rol Asignado</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {usuariosSistema.map((u) => (
+                          <tr key={u.id}>
+                            <td>
+                              <div className="cell-main">{u.email}</div>
+                              <div className="cell-sub">
+                                {u.id === session.user.id ? "Sesión actual" : "Personal autorizado"}
+                              </div>
+                            </td>
+                            <td>
+                              <select
+                                className={
+                                  u.rol === "admin"
+                                    ? "status-select role-badge-admin"
+                                    : "status-select role-badge-asesor"
+                                }
+                                value={u.rol}
+                                disabled={u.id === session.user.id}
+                                onChange={(e) => cambiarRolUsuario(u.id, e.target.value)}
+                              >
+                                <option value="admin">Administrador</option>
+                                <option value="asesor">Asesor</option>
+                              </select>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              </div>
+
+              <section className="panel-card">
+                <div className="panel-card-head">
+                  <h3>Papelera de Prospectos Archivados (Borrado Lógico)</h3>
+                  <span className="chip-gold">{clientesArchivados.length} archivados</span>
+                </div>
+                {clientesArchivados.length === 0 ? (
+                  <p className="muted">
+                    No hay prospectos archivados. Los registros desactivados aparecen aquí para evitar pérdida definitiva de datos.
+                  </p>
+                ) : (
+                  <div className="table-card">
+                    <table className="crm-table">
+                      <thead>
+                        <tr>
+                          <th>Cliente</th>
+                          <th>Servicio</th>
+                          <th>Archivado por</th>
+                          <th>Fecha</th>
+                          <th>Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {clientesArchivados.map((c) => (
+                          <tr key={c.id}>
+                            <td>
+                              <div className="cell-main">{c.nombre}</div>
+                              <div className="cell-sub">{c.email}</div>
+                            </td>
+                            <td>{c.servicio || "Sin especificar"}</td>
+                            <td>{c.actualizado_por || "Administrador"}</td>
+                            <td className="nowrap">{formatearFechaHora(c.updated_at)}</td>
+                            <td>
+                              <button
+                                className="btn-restore"
+                                onClick={() => restaurarCliente(c.id)}
+                              >
+                                Restaurar
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </section>
+            </>
+          )}
         </div>
       </div>
 
-      {/* PANEL LATERAL DESLIZABLE (FICHA DE CLIENTE) */}
+      {/* PANEL LATERAL DESLIZABLE (FICHA DE CLIENTE + AUDITORIA) */}
       {clienteActivo && editForm && (
         <div className="drawer-overlay" onClick={() => setClienteActivo(null)}>
           <aside className="drawer-panel" onClick={(e) => e.stopPropagation()}>
@@ -831,6 +1157,18 @@ export default function App() {
               </a>
             )}
 
+            <div className="audit-box">
+              <div>
+                <strong>Creado por:</strong> {clienteActivo.creado_por || "Registro previo"} (
+                {formatearFechaHora(clienteActivo.created_at)})
+              </div>
+              <div>
+                <strong>Última modificación:</strong>{" "}
+                {clienteActivo.actualizado_por || "Sin cambios"} (
+                {formatearFechaHora(clienteActivo.updated_at)})
+              </div>
+            </div>
+
             <form onSubmit={guardarFicha} className="stack-form">
               <label>
                 Estado comercial
@@ -845,6 +1183,26 @@ export default function App() {
                   ))}
                 </select>
               </label>
+
+              {esAdmin && (
+                <label>
+                  Asesor responsable
+                  <select
+                    value={editForm.asesor_id}
+                    onChange={(e) =>
+                      setEditForm({ ...editForm, asesor_id: e.target.value })
+                    }
+                  >
+                    <option value="">Sin asignar (solo visible para Admin)</option>
+                    {usuariosSistema.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.email} ({u.rol})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label>
                 Nombre completo
                 <input
@@ -911,13 +1269,17 @@ export default function App() {
               {avisoDrawer && <div className="alert alert-ok">{avisoDrawer}</div>}
 
               <div className="drawer-footer">
-                <button
-                  type="button"
-                  className="btn-delete"
-                  onClick={() => eliminarCliente(clienteActivo.id)}
-                >
-                  Eliminar prospecto
-                </button>
+                {esAdmin ? (
+                  <button
+                    type="button"
+                    className="btn-delete"
+                    onClick={() => archivarCliente(clienteActivo.id)}
+                  >
+                    Archivar prospecto
+                  </button>
+                ) : (
+                  <span className="small-date">Borrado restringido a Admin</span>
+                )}
                 <button
                   type="submit"
                   className="btn-emerald"
@@ -996,6 +1358,25 @@ export default function App() {
                   ))}
                 </select>
               </label>
+
+              {esAdmin && (
+                <label>
+                  Asignar a asesor
+                  <select
+                    value={nuevoCliente.asesor_id}
+                    onChange={(e) =>
+                      setNuevoCliente({ ...nuevoCliente, asesor_id: e.target.value })
+                    }
+                  >
+                    {usuariosSistema.map((u) => (
+                      <option key={u.id} value={u.id}>
+                        {u.email} ({u.rol})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+
               <label>
                 Nota inicial
                 <textarea
